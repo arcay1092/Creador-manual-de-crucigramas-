@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Creador de Crucigramas Final - Edición Personalizada</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        :root {
+            --bg-editor: #121212;
+            --panel: #1e1e1e;
+            --accent: #00e676;
+            --cell-size: 30px;
+        }
+
+        body {
+            font-family: 'Arial', sans-serif;
+            margin: 0;
+            background-color: var(--bg-editor);
+            color: white;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* BARRA DE HERRAMIENTAS */
+        .toolbar {
+            background: var(--panel);
+            padding: 15px;
+            display: flex;
+            gap: 12px;
+            border-bottom: 2px solid #333;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+        }
+
+        button {
+            background: #333; color: white; border: 1px solid #555;
+            padding: 10px 15px; border-radius: 5px; cursor: pointer;
+            font-weight: bold; transition: 0.2s;
+        }
+
+        button.active { background: var(--accent); color: black; border-color: var(--accent); }
+        .btn-preview { background: #ff9100; color: black; border: none; }
+        .btn-download { background: #2196f3; color: white; border: none; }
+
+        /* ÁREA DE TRABAJO */
+        #viewport {
+            flex: 1;
+            overflow: auto;
+            display: flex;
+            justify-content: center;
+            padding: 40px;
+            background: #000;
+        }
+
+        #paper-sheet {
+            background: #1e1e1e;
+            width: 750px;
+            min-height: 1000px;
+            padding: 60px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+        }
+
+        /* Título opcional */
+        #header-title {
+            width: 100%;
+            text-align: center;
+            font-size: 24px;
+            font-weight: bold;
+            margin-bottom: 30px;
+            background: transparent;
+            color: white;
+            border: 1px dashed #444;
+            padding: 5px;
+            outline: none;
+        }
+
+        #grid-canvas {
+            display: grid;
+            border: 1px solid #333;
+            margin-bottom: 30px;
+        }
+
+        .cell {
+            width: var(--cell-size);
+            height: var(--cell-size);
+            border: 1px solid #2a2a2a;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            cursor: pointer;
+        }
+
+        .cell.active {
+            background: white !important;
+            border: 1.5px solid black !important;
+        }
+
+        .cell .char { font-size: 18px; font-weight: bold; color: black; display: none; }
+        .cell.active .char { display: block; }
+
+        .cell .num-in { 
+            position: absolute; top: 1px; left: 2px; font-size: 10px; 
+            font-weight: bold; color: #ff5252; /* Rojo para edición */
+        }
+
+        #pistas-container { width: 90%; margin-top: 20px; text-align: left; }
+        #pistas-display {
+            width: 100%; min-height: 150px; background: rgba(255,255,255,0.05);
+            color: white; border: 1px dashed #444; padding: 15px;
+            font-size: 16px; line-height: 1.5; white-space: pre-wrap; outline: none;
+        }
+
+        /* MODAL DE VISTA PREVIA */
+        #preview-modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9);
+            z-index: 100;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            overflow-y: auto;
+        }
+
+        /* ESTADOS DE EXPORTACIÓN / VISTA PREVIA */
+        .exporting #paper-sheet { background: white !important; }
+        .exporting .cell { border: 1.5px solid transparent; }
+        .exporting .cell.active { border: 1.5px solid black !important; }
+        .exporting .cell .num-in { color: black !important; }
+        .exporting #header-title { color: black !important; border: none !important; }
+        .exporting #pistas-display { color: black !important; border: none !important; background: transparent !important; }
+        .exporting #grid-canvas { border: none; }
+        .exporting h3 { color: black !important; }
+    </style>
+</head>
+<body>
+
+    <div class="toolbar">
+        <button id="tool-draw" class="active" onclick="setTool('draw')">1. Dibujar Cuadros</button>
+        <button id="tool-text" onclick="setTool('text')">2. Letras</button>
+        <button id="tool-num" onclick="setTool('num')">3. Números</button>
+        
+        <div style="flex-grow: 1;"></div>
+
+        <button class="btn-preview" onclick="showPreview()">👁️ VISTA PREVIA</button>
+        <button class="btn-download" onclick="exportar()">💾 DESCARGAR JPG</button>
+        <button onclick="location.reload()" style="background:#444;">REINICIAR</button>
+    </div>
+
+    <div id="viewport">
+        <div id="paper-sheet">
+            <div id="header-title" contenteditable="true" placeholder="CLIC AQUÍ PARA PONER TÍTULO (OPCIONAL)">pon titulo aqui</div>
+
+            <div id="grid-canvas"></div>
+
+            <div id="pistas-container">
+                <h3 id="pistas-header" style="margin-bottom:10px;">Descripción y Pistas:</h3>
+                <div id="pistas-display" contenteditable="true">escribe aqui</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="preview-modal">
+        <button onclick="closePreview()" style="margin-bottom: 20px; background: #ea4335;">CERRAR VISTA PREVIA</button>
+        <div id="preview-content"></div>
+    </div>
+
+    <script>
+        let currentTool = 'draw';
+        const canvas = document.getElementById('grid-canvas');
+        const sheet = document.getElementById('paper-sheet');
+
+        function setTool(t) {
+            currentTool = t;
+            document.querySelectorAll('.toolbar button').forEach(b => b.classList.remove('active'));
+            document.getElementById('tool-' + t).classList.add('active');
+        }
+
+        function init() {
+            canvas.style.gridTemplateColumns = `repeat(20, var(--cell-size))`;
+            for (let i = 0; i < 400; i++) {
+                const cell = document.createElement('div');
+                cell.className = 'cell';
+                cell.innerHTML = '<span class="num-in"></span><span class="char"></span>';
+                cell.onclick = () => handleCell(cell);
+                canvas.appendChild(cell);
+            }
+        }
+
+        function handleCell(cell) {
+            if (currentTool === 'draw') {
+                cell.classList.toggle('active');
+            } 
+            else if (currentTool === 'text') {
+                if(!cell.classList.contains('active')) cell.classList.add('active');
+                let l = prompt("Letra:");
+                if (l !== null) cell.querySelector('.char').innerText = l.toUpperCase().substring(0,1);
+            } 
+            else if (currentTool === 'num') {
+                if(!cell.classList.contains('active')) cell.classList.add('active');
+                let n = prompt("Número del cuadro:");
+                if (n !== null) cell.querySelector('.num-in').innerText = n;
+            }
+        }
+
+        function showPreview() {
+            const modal = document.getElementById('preview-modal');
+            const content = document.getElementById('preview-content');
+            
+            document.body.classList.add('exporting');
+            const clone = sheet.cloneNode(true);
+            
+            clone.style.boxShadow = "none";
+            clone.style.transform = "scale(0.8)";
+            clone.style.transformOrigin = "top center";
+            
+            // Si el título está vacío, lo ocultamos en el clon
+            if(clone.querySelector('#header-title').innerText.trim() === "") {
+                clone.querySelector('#header-title').style.display = "none";
+            }
+
+            content.innerHTML = '';
+            content.appendChild(clone);
+            modal.style.display = 'flex';
+        }
+
+        function closePreview() {
+            document.getElementById('preview-modal').style.display = 'none';
+            document.body.classList.remove('exporting');
+        }
+
+        async function exportar() {
+            // Pedir nombre de archivo
+            let nombreArchivo = prompt("Ingresa el nombre para tu archivo JPG:", "mi_crucigrama");
+            if (nombreArchivo === null) return; // Cancelar descarga
+            if (nombreArchivo.trim() === "") nombreArchivo = "crucigrama_final";
+
+            document.body.classList.add('exporting');
+            
+            // Ocultar título si está vacío para la foto
+            const titleEl = document.getElementById('header-title');
+            const originalDisplay = titleEl.style.display;
+            if(titleEl.innerText.trim() === "") titleEl.style.display = "none";
+
+            const canvasImg = await html2canvas(sheet, {
+                scale: 2,
+                backgroundColor: "#ffffff",
+                logging: false
+            });
+
+            const link = document.createElement('a');
+            link.download = nombreArchivo + '.jpg';
+            link.href = canvasImg.toDataURL('image/jpeg', 0.9);
+            link.click();
+
+            // Restaurar visualización
+            titleEl.style.display = originalDisplay;
+            document.body.classList.remove('exporting');
+        }
+
+        init();
+    </script>
+</body>
+</html>
